@@ -8,8 +8,13 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const onlineEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 let client: SupabaseClient | null = null;
+// Отдельный клиент для директора: его вход не сбрасывает анонимный вход игрока
+let adminClient: SupabaseClient | null = null;
 if (SUPABASE_URL && SUPABASE_KEY) {
   client = createClient(SUPABASE_URL, SUPABASE_KEY);
+  adminClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { storageKey: 'park_admin_auth', persistSession: true, autoRefreshToken: true },
+  });
 }
 
 export interface OnlineAttraction {
@@ -92,6 +97,103 @@ export async function onlineRideFinish(
   });
   if (error) throw error;
   return data as RideFinishResult;
+}
+
+// ---------- Панель директора (этап 6) ----------
+export interface AdminAttractionRow {
+  id: string;
+  name: string;
+  price: number;
+  is_open: boolean;
+  today_rides: number;
+  today_revenue: number;
+  week_rides: number;
+  week_revenue: number;
+}
+
+export interface AdminStats {
+  cash: number;
+  attractions: AdminAttractionRow[];
+  today: { rides: number; revenue: number };
+  week: { rides: number; revenue: number };
+}
+
+function adminSb(): SupabaseClient {
+  if (!adminClient) throw new Error('offline');
+  return adminClient;
+}
+
+export async function adminGetUser(): Promise<{ id: string; email: string | null } | null> {
+  try {
+    const { data } = await adminSb().auth.getUser();
+    if (!data.user) return null;
+    return { id: data.user.id, email: data.user.email ?? null };
+  } catch {
+    return null;
+  }
+}
+
+export async function adminSignIn(email: string, password: string): Promise<void> {
+  const { error } = await adminSb().auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+export async function adminSignOut(): Promise<void> {
+  try {
+    await adminSb().auth.signOut();
+  } catch {
+    // уже вышли
+  }
+}
+
+export async function adminStats(): Promise<AdminStats> {
+  const { data, error } = await adminSb().rpc('admin_stats');
+  if (error) throw error;
+  return data as AdminStats;
+}
+
+export async function adminUpdateAttraction(
+  id: string,
+  price: number,
+  isOpen: boolean,
+): Promise<void> {
+  const { error } = await adminSb().rpc('admin_update_attraction', {
+    p_id: id,
+    p_price: price,
+    p_is_open: isOpen,
+  });
+  if (error) throw error;
+}
+
+export async function adminBuyAttraction(
+  id: string,
+  name: string,
+  price: number,
+  cost: number,
+): Promise<void> {
+  const { error } = await adminSb().rpc('admin_buy_attraction', {
+    p_id: id,
+    p_name: name,
+    p_price: price,
+    p_cost: cost,
+  });
+  if (error) throw error;
+}
+
+export function adminErrorText(e: unknown): string {
+  const raw =
+    typeof e === 'object' && e !== null && 'message' in e
+      ? String((e as { message: unknown }).message)
+      : String(e);
+  if (raw.includes('Invalid login credentials')) return 'Неверная почта или пароль.';
+  if (raw.includes('Email not confirmed')) return 'Почта не подтверждена. В Supabase включите Auto Confirm.';
+  if (raw.includes('not_admin')) return 'Этот аккаунт не директор. Выполните grant_admin в SQL Editor.';
+  if (raw.includes('not_enough_cash')) return 'В кассе не хватает монет.';
+  if (raw.includes('already_exists')) return 'Такой аттракцион уже есть.';
+  if (raw.includes('bad_price')) return 'Цена должна быть целым числом от 0 до 100000.';
+  if (raw.includes('bad_data')) return 'Не хватает данных.';
+  if (raw.includes('Failed to fetch') || raw.includes('offline')) return 'Нет связи с сервером.';
+  return 'Ошибка: ' + raw;
 }
 
 // Понятный текст ошибки для игрока

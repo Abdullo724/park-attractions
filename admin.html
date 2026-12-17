@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Панель директора — Парк аттракционов</title>
+  </head>
+  <body>
+    <div id="admin-app">
+      <div id="setup" class="card" style="display: none">
+        <h1>Панель директора</h1>
+        <p>
+          Сервер не подключён. Добавьте в файл <code>.env.local</code> ключи Supabase
+          (<code>VITE_SUPABASE_URL</code> и <code>VITE_SUPABASE_ANON_KEY</code>) и перезапустите игру.
+          Подробности — в README, раздел «Этап 5».
+        </p>
+        <p><a href="./">← Вернуться в игру</a></p>
+      </div>
+
+      <div id="login-view" class="card card-narrow" style="display: none">
+        <h1>Панель директора</h1>
+        <p class="muted">Вход только для директора парка.</p>
+        <form id="login-form">
+          <label>
+            Почта
+            <input id="login-email" type="email" required autocomplete="username" placeholder="director@example.com" />
+          </label>
+          <label>
+            Пароль
+            <input id="login-password" type="password" required autocomplete="current-password" />
+          </label>
+          <button type="submit" id="login-btn" class="btn-primary">Войти</button>
+        </form>
+        <p id="login-error" class="error"></p>
+        <p><a href="./">← Вернуться в игру</a></p>
+      </div>
+
+      <div id="panel-view" style="display: none">
+        <header class="topbar">
+          <h1>Панель директора</h1>
+          <div class="top-actions">
+            <span id="admin-email" class="muted"></span>
+            <a class="btn-secondary" href="./">В игру</a>
+            <button id="btn-refresh" class="btn-secondary">Обновить</button>
+            <button id="btn-logout" class="btn-secondary">Выйти</button>
+          </div>
+        </header>
+
+        <section class="cards">
+          <div class="stat-card">
+            <div class="stat-label">Касса парка</div>
+            <div class="stat-value" id="stat-cash">0</div>
+            <div class="stat-sub">монет</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Сегодня</div>
+            <div class="stat-value" id="stat-today">0</div>
+            <div class="stat-sub" id="stat-today-sub">поездок · 0 монет</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">За 7 дней</div>
+            <div class="stat-value" id="stat-week">0</div>
+            <div class="stat-sub" id="stat-week-sub">поездок · 0 монет</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Аттракционы</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Аттракцион</th>
+                  <th>Цена билета</th>
+                  <th>Открыт</th>
+                  <th>Сегодня</th>
+                  <th>За 7 дней</th>
+                </tr>
+              </thead>
+              <tbody id="attractions-body"></tbody>
+            </table>
+          </div>
+          <p id="panel-msg" class="muted"></p>
+        </section>
+
+        <section class="card">
+          <h2>Купить новый аттракцион</h2>
+          <p class="muted">Покупка списывает монеты из кассы парка. Новый аттракцион появится в списке выше.</p>
+          <div id="shop-list" class="shop-list"></div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/admin.ts"></script>
+  </body>
+</html>

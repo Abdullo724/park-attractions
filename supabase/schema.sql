@@ -23,8 +23,12 @@ create table if not exists public.players (
   nick text not null,
   coins integer not null default 100 check (coins >= 0),
   last_bonus_date date,
+  role text not null default 'player' check (role in ('player', 'admin')),
   created_at timestamptz not null default now()
 );
+
+-- Для баз, созданных на этапе 5: добавить колонку роли
+alter table public.players add column if not exists role text not null default 'player';
 
 -- Поездки: кто, когда, на чём, сколько заплатил и сколько выиграл
 create table if not exists public.rides (
@@ -76,6 +80,9 @@ revoke all on public.park from anon, authenticated;
 grant select on public.attractions to anon, authenticated;
 grant select on public.players to authenticated;
 grant select on public.rides to authenticated;
+-- Директору (проверяется политиками ниже): смотреть кассу и менять аттракционы
+grant select on public.park to authenticated;
+grant update on public.attractions to authenticated;
 
 drop policy if exists "attractions readable by everyone" on public.attractions;
 create policy "attractions readable by everyone"
@@ -91,6 +98,36 @@ drop policy if exists "rides read own rows" on public.rides;
 create policy "rides read own rows"
   on public.rides for select
   using (auth.uid() = player_id);
+
+-- Проверка: текущий пользователь — директор? (нужна для политик ниже)
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.players where id = auth.uid() and role = 'admin'
+  );
+$$;
+
+-- Политики для директора (роль admin в таблице players)
+drop policy if exists "admins read all rides" on public.rides;
+create policy "admins read all rides"
+  on public.rides for select
+  using (public.is_admin());
+
+drop policy if exists "admins read park" on public.park;
+create policy "admins read park"
+  on public.park for select
+  using (public.is_admin());
+
+drop policy if exists "admins update attractions" on public.attractions;
+create policy "admins update attractions"
+  on public.attractions for update
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- ============================================================
 -- 3. Функции (выполняются на сервере Supabase)
@@ -254,16 +291,187 @@ begin
 end;
 $$;
 
+-- ============================================================
+-- 4. Функции директора (этап 6)
+-- ============================================================
+
+-- Назначить директора по почте. Запускать в SQL Editor:
+--   select public.grant_admin('director@example.com');
+-- Сначала создайте пользователя в Authentication → Users → Add user.
+create or replace function public.grant_admin(p_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+begin
+  select id into v_uid from auth.users where lower(email) = lower(trim(p_email));
+  if v_uid is null then
+    raise exception 'user_not_found';
+  end if;
+  insert into public.players (id, nick, coins, role)
+  values (v_uid, 'Директор', 0, 'admin')
+  on conflict (id) do update set role = 'admin';
+end;
+$$;
+
+-- Изменить цену и переключатель «открыт» у аттракциона
+create or replace function public.admin_update_attraction(
+  p_id text,
+  p_price integer,
+  p_is_open boolean
+)
+returns public.attractions
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.attractions;
+begin
+  if not public.is_admin() then
+    raise exception 'not_admin';
+  end if;
+  if p_price is null or p_price < 0 or p_price > 100000 then
+    raise exception 'bad_price';
+  end if;
+  update public.attractions
+     set price = p_price, is_open = coalesce(p_is_open, is_open)
+   where id = p_id
+   returning * into v_row;
+  if not found then
+    raise exception 'attraction_not_found';
+  end if;
+  return v_row;
+end;
+$$;
+
+-- Статистика для директора: касса, поездки и выручка за сегодня и за 7 дней
+create or replace function public.admin_stats()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cash integer;
+  v_day_start timestamptz := date_trunc('day', now());
+  v_week_start timestamptz := now() - interval '7 days';
+  v_attractions jsonb;
+  v_today_rides integer;
+  v_today_rev integer;
+  v_week_rides integer;
+  v_week_rev integer;
+begin
+  if not public.is_admin() then
+    raise exception 'not_admin';
+  end if;
+  select cash into v_cash from public.park where id = 1;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', a.id,
+      'name', a.name,
+      'price', a.price,
+      'is_open', a.is_open,
+      'today_rides', coalesce(t.rides, 0),
+      'today_revenue', coalesce(t.revenue, 0),
+      'week_rides', coalesce(w.rides, 0),
+      'week_revenue', coalesce(w.revenue, 0)
+    ) order by a.id), '[]'::jsonb)
+    into v_attractions
+    from public.attractions a
+    left join (
+      select attraction_id, count(*)::int as rides, coalesce(sum(price), 0)::int as revenue
+        from public.rides
+       where started_at >= v_day_start
+       group by attraction_id
+    ) t on t.attraction_id = a.id
+    left join (
+      select attraction_id, count(*)::int as rides, coalesce(sum(price), 0)::int as revenue
+        from public.rides
+       where started_at >= v_week_start
+       group by attraction_id
+    ) w on w.attraction_id = a.id;
+
+  select count(*)::int, coalesce(sum(price), 0)::int
+    into v_today_rides, v_today_rev
+    from public.rides where started_at >= v_day_start;
+  select count(*)::int, coalesce(sum(price), 0)::int
+    into v_week_rides, v_week_rev
+    from public.rides where started_at >= v_week_start;
+
+  return jsonb_build_object(
+    'cash', coalesce(v_cash, 0),
+    'attractions', v_attractions,
+    'today', jsonb_build_object('rides', v_today_rides, 'revenue', v_today_rev),
+    'week', jsonb_build_object('rides', v_week_rides, 'revenue', v_week_rev)
+  );
+end;
+$$;
+
+-- Купить новый аттракцион за монеты кассы парка
+create or replace function public.admin_buy_attraction(
+  p_id text,
+  p_name text,
+  p_price integer,
+  p_cost integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cash integer;
+  v_row public.attractions;
+begin
+  if not public.is_admin() then
+    raise exception 'not_admin';
+  end if;
+  if p_id is null or trim(p_id) = '' or p_name is null or trim(p_name) = '' then
+    raise exception 'bad_data';
+  end if;
+  if p_price is null or p_price < 0 or p_price > 100000 then
+    raise exception 'bad_price';
+  end if;
+  if p_cost is null or p_cost <= 0 then
+    raise exception 'bad_cost';
+  end if;
+  if exists (select 1 from public.attractions where id = p_id) then
+    raise exception 'already_exists';
+  end if;
+  select cash into v_cash from public.park where id = 1 for update;
+  if coalesce(v_cash, 0) < p_cost then
+    raise exception 'not_enough_cash';
+  end if;
+  update public.park set cash = cash - p_cost, updated_at = now() where id = 1;
+  insert into public.attractions (id, name, price, is_open, max_reward, max_score, max_caught)
+  values (p_id, left(trim(p_name), 40), p_price, true, 0, 0, 0)
+  returning * into v_row;
+  return jsonb_build_object('cash', v_cash - p_cost, 'attraction', to_jsonb(v_row));
+end;
+$$;
+
 -- Функции доступны только вошедшим посетителям (анонимный вход даёт роль authenticated)
 revoke all on function public.login_player(text) from public, anon;
 revoke all on function public.claim_daily_bonus() from public, anon;
 revoke all on function public.ride_start(text) from public, anon;
 revoke all on function public.ride_finish(bigint, integer, integer) from public, anon;
+revoke all on function public.is_admin() from public, anon;
+revoke all on function public.grant_admin(text) from public, anon, authenticated;
+revoke all on function public.admin_update_attraction(text, integer, boolean) from public, anon;
+revoke all on function public.admin_stats() from public, anon;
+revoke all on function public.admin_buy_attraction(text, text, integer, integer) from public, anon;
 
 grant execute on function public.login_player(text) to authenticated;
 grant execute on function public.claim_daily_bonus() to authenticated;
 grant execute on function public.ride_start(text) to authenticated;
 grant execute on function public.ride_finish(bigint, integer, integer) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.admin_update_attraction(text, integer, boolean) to authenticated;
+grant execute on function public.admin_stats() to authenticated;
+grant execute on function public.admin_buy_attraction(text, text, integer, integer) to authenticated;
 
 -- Обновить кэш схемы API, чтобы функции сразу стали доступны
 notify pgrst, 'reload schema';
