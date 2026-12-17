@@ -8,6 +8,7 @@
   <body>
     <div id="coins"><span class="coin-icon"></span><span id="coins-value">100</span></div>
     <div id="nick" style="display: none"></div>
+    <div id="online" style="display: none"></div>
     <button id="btn-sound" aria-label="Звук" title="Звук">🔊</button>
     <div id="hint">WASD / стрелки — ходьба · Shift — бег · Мышь — камера · E — сесть · Пробел — разгон / поймать · Esc — курсор</div>
     <button id="btn-sit" class="action-btn" style="display: none">Сесть — 10 монет</button>
@@ -29,6 +30,12 @@
           <button id="modal-cancel" style="display: none">Отмена</button>
         </div>
       </div>
+    </div>
+    <div id="emotes">
+      <button class="emote-btn" data-emote="😀" aria-label="Улыбка" title="Улыбка">😀</button>
+      <button class="emote-btn" data-emote="😂" aria-label="Смех" title="Смех">😂</button>
+      <button class="emote-btn" data-emote="😮" aria-label="Удивление" title="Удивление">😮</button>
+      <button class="emote-btn" data-emote="❤️" aria-label="Сердце" title="Сердце">❤️</button>
     </div>
     <div id="joystick" aria-label="Джойстик"><div id="joystick-knob"></div></div>
     <div id="toast"></div>

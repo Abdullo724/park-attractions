@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type RealtimeChannel } from '@supabase/supabase-js';
 
 // Настройки берутся из переменных окружения (.env.local или настройки Vercel).
 // Ключи в коде не хранятся.
@@ -194,6 +194,88 @@ export function adminErrorText(e: unknown): string {
   if (raw.includes('bad_data')) return 'Не хватает данных.';
   if (raw.includes('Failed to fetch') || raw.includes('offline')) return 'Нет связи с сервером.';
   return 'Ошибка: ' + raw;
+}
+
+// ---------- Онлайн в парке (этап 7): Realtime broadcast + presence ----------
+export interface ParkStatePayload {
+  id: string;
+  nick: string;
+  x: number;
+  y: number;
+  z: number;
+  ry: number;
+  anim: string;
+  ride: string | null;
+}
+
+export interface ParkEmotePayload {
+  id: string;
+  emote: string;
+}
+
+export interface ParkHandlers {
+  onState: (p: ParkStatePayload) => void;
+  onEmote: (p: ParkEmotePayload) => void;
+  onPresence: (count: number) => void;
+  onStatus: (connected: boolean) => void;
+}
+
+export interface ParkChannel {
+  sendState: (state: Omit<ParkStatePayload, 'id' | 'nick'>) => void;
+  sendEmote: (emote: string) => void;
+  leave: () => void;
+}
+
+// Подключение к общему каналу парка. selfKey — уникальный ключ вкладки:
+// по нему считаются люди в парке и отсекаются свои же сообщения.
+export function onlineJoinPark(selfKey: string, nick: string, handlers: ParkHandlers): ParkChannel | null {
+  if (!client) return null;
+  const c = client;
+  const channel: RealtimeChannel = c.channel('park', {
+    config: { presence: { key: selfKey }, broadcast: { self: false } },
+  });
+  channel
+    .on('broadcast', { event: 'state' }, (msg: { payload: unknown }) => {
+      const p = msg.payload as ParkStatePayload | null;
+      if (p && typeof p.id === 'string' && p.id !== selfKey) handlers.onState(p);
+    })
+    .on('broadcast', { event: 'emote' }, (msg: { payload: unknown }) => {
+      const p = msg.payload as ParkEmotePayload | null;
+      if (p && typeof p.id === 'string' && p.id !== selfKey) handlers.onEmote(p);
+    })
+    .on('presence', { event: 'sync' }, () => {
+      const state = channel.presenceState();
+      handlers.onPresence(Object.keys(state).length);
+    })
+    .subscribe((status: unknown) => {
+      const s = String(status);
+      if (s === 'SUBSCRIBED') {
+        void channel.track({ nick });
+        handlers.onStatus(true);
+      } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
+        handlers.onStatus(false);
+      }
+    });
+
+  return {
+    sendState: (state) => {
+      void channel.send({
+        type: 'broadcast',
+        event: 'state',
+        payload: { ...state, id: selfKey, nick } satisfies ParkStatePayload,
+      });
+    },
+    sendEmote: (emote) => {
+      void channel.send({
+        type: 'broadcast',
+        event: 'emote',
+        payload: { id: selfKey, emote } satisfies ParkEmotePayload,
+      });
+    },
+    leave: () => {
+      void c.removeChannel(channel);
+    },
+  };
 }
 
 // Понятный текст ошибки для игрока

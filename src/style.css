@@ -215,6 +215,53 @@ canvas {
   pointer-events: none;
 }
 
+#online {
+  position: fixed;
+  top: 108px;
+  left: 16px;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 30, 0.55);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+#emotes {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.emote-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(20, 20, 30, 0.62);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.emote-btn:active {
+  transform: scale(0.92);
+}
+
 #btn-sound {
   position: fixed;
   top: 16px;
@@ -318,5 +365,17 @@ canvas {
 
   #hint {
     display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  #emotes {
+    bottom: 170px;
+  }
+
+  .emote-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 22px;
   }
 }

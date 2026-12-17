@@ -4,6 +4,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type { World, RigidBody, Collider, ColliderDesc, KinematicCharacterController } from '@dimforge/rapier3d-compat';
 import './style.css';
 import { sound } from './audio';
+import { Multiplayer, makeEmoteSprite, disposeSprite } from './multiplayer';
 import {
   onlineEnabled,
   onlineLoadAttractions,
@@ -301,6 +302,8 @@ async function serverLogin(value: string) {
   try {
     const p = await onlineLogin(clean);
     serverMode = true;
+    onlinePlayerId = p.id;
+    onlineNick = p.nick || clean;
     applyPlayer(p);
     askServerDailyBonus(p);
   } catch {
@@ -1982,6 +1985,96 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// ---------- Online: другие посетители (этап 7) ----------
+const onlineEl = document.querySelector<HTMLElement>('#online')!;
+const emoteButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.emote-btn'));
+
+let onlinePlayerId = '';
+let onlineNick = '';
+let multiplayer: Multiplayer | null = null;
+let localEmote: THREE.Sprite | null = null;
+let localEmoteUntil = 0;
+const _netPos = new THREE.Vector3();
+const _netQuat = new THREE.Quaternion();
+const _netEuler = new THREE.Euler();
+
+// Где показывать игрока, пока он на горках или в комнате страха (там вид от первого лица)
+const RIDE_STATIONS: Record<'coaster' | 'haunted', { x: number; z: number; ry: number }> = {
+  coaster: { x: 21.5, z: -6.2, ry: Math.atan2(26 - 21.5, -5.5 + 6.2) },
+  haunted: { x: -20.5, z: 26.2, ry: Math.atan2(-24 + 20.5, 25.5 - 26.2) },
+};
+
+function ensureMultiplayer() {
+  if (multiplayer || !serverMode || !onlinePlayerId) return;
+  const selfKey = `${onlinePlayerId}-${Math.random().toString(36).slice(2, 8)}`;
+  multiplayer = new Multiplayer(scene, selfKey, onlineNick || nick || 'Гость', {
+    onCount: (count) => {
+      onlineEl.textContent = `👥 В парке: ${count}`;
+      onlineEl.style.display = 'flex';
+    },
+    onConnected: (connected) => {
+      onlineEl.textContent = connected ? '👥 В парке: …' : 'Онлайн недоступен';
+      onlineEl.style.display = 'flex';
+    },
+    rideName: (id) => RIDES.find((r) => r.id === id)?.name ?? id,
+  });
+  multiplayer.start();
+}
+
+function triggerEmote(emoji: string) {
+  sound.playClick();
+  if (localEmote) {
+    player.remove(localEmote);
+    disposeSprite(localEmote);
+  }
+  localEmote = makeEmoteSprite(emoji);
+  localEmote.position.set(0, 2.85, 0);
+  player.add(localEmote);
+  localEmoteUntil = performance.now() + 2500;
+  multiplayer?.sendEmote(emoji);
+}
+
+for (const btn of emoteButtons) {
+  btn.addEventListener('click', () => {
+    triggerEmote(btn.dataset.emote ?? '😀');
+    btn.blur();
+  });
+}
+
+function updateOnline(dt: number, now: number) {
+  ensureMultiplayer();
+  if (localEmote && now > localEmoteUntil) {
+    player.remove(localEmote);
+    disposeSprite(localEmote);
+    localEmote = null;
+  }
+  if (!multiplayer) return;
+  let x: number;
+  let y: number;
+  let z: number;
+  let ry: number;
+  let anim: string;
+  if (riding === 'coaster' || riding === 'haunted') {
+    const st = RIDE_STATIONS[riding];
+    x = st.x;
+    y = 0;
+    z = st.z;
+    ry = st.ry;
+    anim = 'Man_Sitting';
+  } else {
+    player.getWorldPosition(_netPos);
+    x = _netPos.x;
+    y = _netPos.y;
+    z = _netPos.z;
+    player.getWorldQuaternion(_netQuat);
+    _netEuler.setFromQuaternion(_netQuat, 'YXZ');
+    ry = _netEuler.y;
+    anim = currentAnim || 'Man_Idle';
+  }
+  multiplayer.updateOwnState(dt, x, y, z, ry, anim, riding);
+  multiplayer.update(dt, now);
+}
+
 // ---------- Game loop ----------
 const timer = new THREE.Timer();
 
@@ -2053,6 +2146,8 @@ function animate() {
   if (!riding) walkPlayer(dt);
   else updateRide(dt);
 
+  updateOnline(dt, performance.now());
+
   if (riding === 'coaster' || riding === 'haunted') {
     // Камеру ставит сам аттракцион (вид от первого лица)
   } else if (snapCamera) {
@@ -2069,5 +2164,6 @@ function animate() {
 
 updateUI();
 animate();
+
 
 
