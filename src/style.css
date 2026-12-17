@@ -148,6 +148,169 @@ canvas {
   transform: translate(-50%, 0);
 }
 
+.action-btn-small {
+  bottom: 108px;
+  background: #e83e8c;
+  color: #fff;
+  box-shadow: 0 4px 0 #9c1f59;
+}
+
+.action-btn-small:active {
+  box-shadow: 0 2px 0 #9c1f59;
+}
+
+#result {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 260px;
+  max-width: 90vw;
+  padding: 22px 28px;
+  border-radius: 18px;
+  background: rgba(20, 20, 30, 0.9);
+  color: #fff;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+}
+
+#result h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+#result p {
+  margin: 0 0 16px;
+  font-size: 18px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+#btn-result-close {
+  padding: 10px 34px;
+  border: none;
+  border-radius: 12px;
+  background: #ff8c1a;
+  color: #1c1c1c;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+#nick {
+  position: fixed;
+  top: 66px;
+  left: 16px;
+  z-index: 10;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 30, 0.55);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+#btn-sound {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 15;
+  width: 46px;
+  height: 46px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(20, 20, 30, 0.62);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.modal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 270px;
+  max-width: 90vw;
+  padding: 22px 28px;
+  border-radius: 18px;
+  background: rgba(20, 20, 30, 0.94);
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+}
+
+.modal-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+.modal-card p {
+  margin: 0 0 16px;
+  font-size: 17px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+#modal-input {
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 2px solid #5a6270;
+  border-radius: 10px;
+  background: #fff;
+  color: #1c1c1c;
+  font-size: 17px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#modal-input:focus {
+  border-color: #ff8c1a;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+}
+
+#modal-confirm,
+#modal-cancel {
+  padding: 10px 26px;
+  border: none;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+#modal-confirm {
+  background: #ff8c1a;
+  color: #1c1c1c;
+}
+
+#modal-cancel {
+  background: #3b82f6;
+  color: #fff;
+}
+
 @media (hover: none) and (pointer: coarse) {
   #joystick {
     display: block;

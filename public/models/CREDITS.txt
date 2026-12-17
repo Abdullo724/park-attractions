@@ -1,0 +1,11 @@
+3D-модели в этой папке — бесплатные, лицензия CC0 1.0 (общественное достояние):
+
+- Kenney, Coaster Kit — https://kenney.nl/assets/coaster-kit
+  (tree-large, tree, bench, flowers, grass, park-entrance, stall-food, stall-drinks,
+   stall-information, trash, ride-entrance, station-fence)
+- Kenney, Fantasy Town Kit — https://kenney.nl/assets/fantasy-town-kit
+  (lantern)
+- Quaternius, Animated Men — https://quaternius.com
+  (character.glb, анимации ходьбы, бега, сидения и ожидания)
+
+Звуки в игре создаются в браузере кодом (Web Audio API), отдельных файлов нет.
