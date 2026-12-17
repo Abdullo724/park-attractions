@@ -135,6 +135,11 @@ export class SoundManager {
     this.tone(1320, 0.16, 'sine', 0.08, 0.06);
   }
 
+  playShot() {
+    this.tone(900, 0.07, 'square', 0.06, 0, 220);
+    this.noise(0.12, 0.12, 1400, 300);
+  }
+
   playMiss() {
     this.tone(190, 0.16, 'sawtooth', 0.06, 0, 130);
   }

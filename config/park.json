@@ -5,6 +5,7 @@
     "carousel": { "name": "Карусель", "price": 10, "maxReward": 0 },
     "wheel": { "name": "Колесо обозрения", "price": 10, "maxReward": 0 },
     "coaster": { "name": "Американские горки", "price": 30, "maxReward": 60, "maxScore": 450 },
-    "haunted": { "name": "Комната страха", "price": 25, "maxReward": 50, "maxCaught": 5 }
+    "haunted": { "name": "Комната страха", "price": 25, "maxReward": 50, "maxCaught": 5 },
+    "shooting": { "name": "Тир", "price": 20, "maxReward": 40, "maxScore": 10 }
   }
 }

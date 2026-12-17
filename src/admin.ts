@@ -33,10 +33,9 @@ const panelMsg = document.querySelector<HTMLElement>('#panel-msg')!;
 const shopList = document.querySelector<HTMLElement>('#shop-list')!;
 
 // Что можно купить за монеты кассы
+// Автодром и Комната смеха появятся позже, пока их нет в магазине
 const SHOP = [
   { id: 'shooting', name: 'Тир', price: 20, cost: 300 },
-  { id: 'bumper', name: 'Автодром', price: 25, cost: 500 },
-  { id: 'funhouse', name: 'Комната смеха', price: 15, cost: 400 },
 ];
 
 let stats: AdminStats | null = null;

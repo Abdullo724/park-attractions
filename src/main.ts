@@ -19,7 +19,7 @@ import {
 import parkConfig from '../config/park.json';
 
 // ---------- Settings ----------
-type RideId = 'carousel' | 'wheel' | 'coaster' | 'haunted';
+type RideId = 'carousel' | 'wheel' | 'coaster' | 'haunted' | 'shooting';
 interface RideConfig {
   name: string;
   price: number;
@@ -64,6 +64,8 @@ const btnSit = document.querySelector<HTMLButtonElement>('#btn-sit')!;
 const btnStand = document.querySelector<HTMLButtonElement>('#btn-stand')!;
 const btnBoost = document.querySelector<HTMLButtonElement>('#btn-boost')!;
 const btnCatch = document.querySelector<HTMLButtonElement>('#btn-catch')!;
+const crosshairEl = document.querySelector<HTMLElement>('#crosshair')!;
+const shootHudEl = document.querySelector<HTMLElement>('#shoot-hud')!;
 const resultEl = document.querySelector<HTMLElement>('#result')!;
 const resultTitleEl = document.querySelector<HTMLElement>('#result-title')!;
 const resultTextEl = document.querySelector<HTMLElement>('#result-text')!;
@@ -237,6 +239,7 @@ function applyAttractions(list: OnlineAttraction[]) {
     r.name = a.name;
     r.price = a.price;
     r.open = a.is_open;
+    if (a.id === 'shooting') setShootingAvailable(true);
   }
   lastUiKey = '';
   updateUI();
@@ -336,6 +339,7 @@ async function initGameMode() {
     }
   } catch {
     showToast('Сервер недоступен. Играем без сохранения.');
+    setShootingAvailable(true);
     startLocalFlow();
   }
 }
@@ -537,6 +541,7 @@ addPath(94, 4, 0, 0);
 addPath(3, 12, -20, -8);
 addPath(4, 7, 27, -5.5);
 addPath(3, 24, -24, 14);
+addPath(8, 3, 21, 16);
 
 const ring = new THREE.Mesh(new THREE.RingGeometry(6.2, 9, 48), MAT.path);
 ring.rotation.x = -Math.PI / 2;
@@ -1249,6 +1254,86 @@ const ghosts: Ghost[] = [];
   });
 }
 
+// ---------- Shooting gallery (Тир) ----------
+const SHOOTING_X = 26;
+const SHOOTING_Z = 16;
+const shootingBooth = new THREE.Group();
+shootingBooth.position.set(SHOOTING_X, 0, SHOOTING_Z);
+shootingBooth.rotation.y = -Math.PI / 2; // вход смотрит в сторону парка
+scene.add(shootingBooth);
+
+type ShootingTarget = { group: THREE.Group; hit: boolean };
+const shootingTargets: ShootingTarget[] = [];
+const shootingTargetsRoot = new THREE.Group();
+{
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6434, roughness: 0.85 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x5f3b1e, roughness: 0.9 });
+  const boothRoofMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 });
+  const boothFloorMat = new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.95 });
+
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.2, 4.6), boothFloorMat);
+  pad.position.set(0, 0.1, -0.3);
+  pad.receiveShadow = true;
+  shootingBooth.add(pad);
+
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.6), wood);
+  counter.position.set(0, 0.75, 0.7);
+  counter.castShadow = true;
+  counter.receiveShadow = true;
+  shootingBooth.add(counter);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.4, 0.3), woodDark);
+  backWall.position.set(0, 1.9, -2.2);
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  shootingBooth.add(backWall);
+
+  for (const sx of [-2.7, 2.7]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), wood);
+    post.position.set(sx, 1.9, 1.5);
+    post.castShadow = true;
+    shootingBooth.add(post);
+  }
+
+  const boothRoof = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.25, 4.4), boothRoofMat);
+  boothRoof.position.set(0, 3.7, -0.35);
+  boothRoof.castShadow = true;
+  shootingBooth.add(boothRoof);
+
+  const sign = makeSignBoard('Тир', 3.2, 1.05);
+  sign.position.set(0, 4.45, 1.5);
+  shootingBooth.add(sign);
+
+  shootingTargetsRoot.position.set(0, 0, -2.03);
+  shootingBooth.add(shootingTargetsRoot);
+
+  const ringGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.05, 20);
+  ringGeo.rotateX(Math.PI / 2);
+  const midGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.07, 16);
+  midGeo.rotateX(Math.PI / 2);
+  const dotGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.09, 12);
+  dotGeo.rotateX(Math.PI / 2);
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.55 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+  for (const y of [1.55, 2.5]) {
+    for (const x of [-2.0, -1.0, 0, 1.0, 2.0]) {
+      const g = new THREE.Group();
+      g.position.set(x, y, 0);
+      const mid = new THREE.Mesh(midGeo, whiteMat);
+      mid.position.z = 0.01;
+      const dot = new THREE.Mesh(dotGeo, redMat);
+      dot.position.z = 0.02;
+      g.add(new THREE.Mesh(ringGeo, redMat), mid, dot);
+      g.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
+      });
+      shootingTargetsRoot.add(g);
+      shootingTargets.push({ group: g, hit: false });
+    }
+  }
+}
+colliderBox(26.3, 1.6, 16, 2.1, 1.6, 3.1);
+
 // ---------- Player ----------
 const player = new THREE.Group();
 const playerModel = new THREE.Group();
@@ -1373,6 +1458,7 @@ interface RideDef {
   name: string;
   price: number;
   open: boolean;
+  available: boolean;
   x: number;
   z: number;
   radius: number;
@@ -1382,6 +1468,7 @@ const RIDE_PLACES: Record<RideId, { x: number; z: number; radius: number }> = {
   wheel: { x: WHEEL_X, z: WHEEL_Z, radius: 10.5 },
   coaster: { x: 26, z: -5.5, radius: 5.5 },
   haunted: { x: -24, z: 25.5, radius: 5.5 },
+  shooting: { x: 22.5, z: 16, radius: 5 },
 };
 const RIDES: RideDef[] = (Object.keys(RIDE_PLACES) as RideId[]).map((id) => ({
   id,
@@ -1389,7 +1476,20 @@ const RIDES: RideDef[] = (Object.keys(RIDE_PLACES) as RideId[]).map((id) => ({
   name: CONFIG.rides[id].name,
   price: CONFIG.rides[id].price,
   open: true,
+  // Тир в онлайн-режиме открывается после покупки директором; локально он открыт сразу
+  available: id !== 'shooting' || !onlineEnabled,
 }));
+
+const shootingRide = RIDES.find((r) => r.id === 'shooting')!;
+shootingTargetsRoot.visible = shootingRide.available;
+
+function setShootingAvailable(on: boolean) {
+  if (shootingRide.available === on) return;
+  shootingRide.available = on;
+  shootingTargetsRoot.visible = on;
+  lastUiKey = '';
+  updateUI();
+}
 
 function rideName(id: RideId): string {
   return RIDES.find((r) => r.id === id)?.name ?? CONFIG.rides[id].name;
@@ -1415,11 +1515,23 @@ let coasterPrevTy = 0;
 let hauntedU = 0;
 let hauntedCaught = 0;
 
+// Тир
+const SHOOTING_TIME = 25;
+const SHOOT_CAM = new THREE.Vector3(23.0, 1.8, 16);
+const SHOOT_LOOK = new THREE.Vector3(28.0, 2.05, 16);
+let shootingLeft = 0;
+let shootingScore = 0;
+let shootingHudText = '';
+const _shootRay = new THREE.Raycaster();
+const _shootNdc = new THREE.Vector2();
+const aimNdc = { x: 0, y: 0 };
+
 function findNearestRide(): RideDef | null {
   if (riding) return null;
   let best: RideDef | null = null;
   let bestDist = Infinity;
   for (const r of RIDES) {
+    if (!r.available) continue;
     const d = Math.hypot(player.position.x - r.x, player.position.z - r.z);
     if (d <= r.radius && d < bestDist) {
       best = r;
@@ -1563,6 +1675,27 @@ function startRide(ride: RideDef) {
     sound.startCoaster();
     camera.fov = 72;
     camera.updateProjectionMatrix();
+  } else if (ride.id === 'shooting') {
+    shootingLeft = SHOOTING_TIME;
+    shootingScore = 0;
+    for (const t of shootingTargets) {
+      t.hit = false;
+      t.group.visible = true;
+    }
+    aimNdc.x = 0;
+    aimNdc.y = 0;
+    crosshairEl.style.left = '50%';
+    crosshairEl.style.top = '50%';
+    crosshairEl.style.display = 'block';
+    shootHudEl.style.display = 'block';
+    shootingHudText = '';
+    shootingHud();
+    player.visible = false;
+    camera.position.copy(SHOOT_CAM);
+    camera.lookAt(SHOOT_LOOK);
+    camera.fov = 50;
+    camera.updateProjectionMatrix();
+    sound.playClick();
   } else {
     hauntedU = 0;
     hauntedCaught = 0;
@@ -1601,6 +1734,8 @@ function endRide(exitPos: THREE.Vector3, faceTarget: THREE.Vector3) {
   }
   camera.fov = BASE_FOV;
   camera.updateProjectionMatrix();
+  crosshairEl.style.display = 'none';
+  shootHudEl.style.display = 'none';
   teleportPlayerBody(exitPos.x, exitPos.z);
   sound.stopRideLoop();
   playAnim('Man_Idle');
@@ -1741,6 +1876,32 @@ function finishHaunted() {
   showResult(rideName('haunted'), text(reward));
 }
 
+function updateShooting(dt: number) {
+  shootingLeft -= dt;
+  shootingHud();
+  camera.position.copy(SHOOT_CAM);
+  camera.lookAt(SHOOT_LOOK);
+  if (shootingLeft <= 0) finishShooting();
+}
+
+function finishShooting() {
+  if (riding !== 'shooting') return;
+  endRide(new THREE.Vector3(22.2, 0, 16), new THREE.Vector3(26, 0, 16));
+  sound.playFinish();
+  const text = (reward: number) =>
+    `Попаданий: ${shootingScore} из ${shootingTargets.length}\nНаграда: +${reward} монет`;
+  if (serverMode) {
+    completeServerRide(shootingScore, 0, (reward) => showResult(rideName('shooting'), text(reward)));
+    return;
+  }
+  const c = CONFIG.rides.shooting;
+  const maxReward = c.maxReward ?? 0;
+  const maxScore = c.maxScore && c.maxScore > 0 ? c.maxScore : Math.max(1, shootingTargets.length);
+  const reward = Math.round(maxReward * clamp(shootingScore / maxScore, 0, 1));
+  if (reward > 0) setCoins(coins + reward);
+  showResult(rideName('shooting'), text(reward));
+}
+
 function updateWheel(dt: number) {
   wheelElapsed += dt;
   if (wheelElapsed >= WHEEL_RIDE_TIME) standUp();
@@ -1750,6 +1911,7 @@ function updateRide(dt: number) {
   if (riding === 'wheel') updateWheel(dt);
   else if (riding === 'coaster') updateCoaster(dt);
   else if (riding === 'haunted') updateHaunted(dt);
+  else if (riding === 'shooting') updateShooting(dt);
 }
 
 // ---------- Ride actions ----------
@@ -1797,9 +1959,54 @@ function hauntedCatch() {
   }
 }
 
+function shootingHud() {
+  const text = `Осталось: ${Math.max(0, Math.ceil(shootingLeft))} с · Попаданий: ${shootingScore} из ${shootingTargets.length}`;
+  if (text !== shootingHudText) {
+    shootingHudText = text;
+    shootHudEl.textContent = text;
+  }
+}
+
+function aimAtClient(clientX: number, clientY: number) {
+  const rect = canvas.getBoundingClientRect();
+  const nx = (clientX - rect.left) / rect.width;
+  const ny = (clientY - rect.top) / rect.height;
+  aimNdc.x = nx * 2 - 1;
+  aimNdc.y = -(ny * 2 - 1);
+  crosshairEl.style.left = `${nx * 100}%`;
+  crosshairEl.style.top = `${ny * 100}%`;
+}
+
+function shootAt(x: number, y: number) {
+  if (riding !== 'shooting') return;
+  sound.playShot();
+  _shootNdc.set(x, y);
+  _shootRay.setFromCamera(_shootNdc, camera);
+  let hit: ShootingTarget | null = null;
+  for (const t of shootingTargets) {
+    if (t.hit) continue;
+    if (_shootRay.intersectObject(t.group, true).length > 0) {
+      hit = t;
+      break;
+    }
+  }
+  if (!hit) {
+    sound.playMiss();
+    return;
+  }
+  hit.hit = true;
+  hit.group.visible = false;
+  shootingScore++;
+  sound.playCatch();
+  showToast(`Попадание! ${shootingScore} из ${shootingTargets.length}`);
+  shootingHud();
+  if (shootingScore >= shootingTargets.length) finishShooting();
+}
+
 function actionPress() {
   if (riding === 'coaster') coasterBoost();
   else if (riding === 'haunted') hauntedCatch();
+  else if (riding === 'shooting') shootAt(aimNdc.x, aimNdc.y);
 }
 
 // ---------- UI ----------
@@ -1828,7 +2035,8 @@ function updateUI() {
   }
   btnStand.style.display = riding === 'carousel' || riding === 'wheel' ? 'flex' : 'none';
   btnBoost.style.display = riding === 'coaster' ? 'flex' : 'none';
-  btnCatch.style.display = riding === 'haunted' ? 'flex' : 'none';
+  btnCatch.style.display = riding === 'haunted' || riding === 'shooting' ? 'flex' : 'none';
+  btnCatch.textContent = riding === 'shooting' ? 'Выстрел!' : 'Поймать призрака';
 }
 
 btnSit.addEventListener('click', () => trySit());
@@ -1851,7 +2059,7 @@ window.addEventListener('keydown', (e) => {
     if (riding === 'carousel' || riding === 'wheel') standUp();
     else if (!riding) trySit();
   }
-  if (e.code === 'Space' && !e.repeat && (riding === 'coaster' || riding === 'haunted')) {
+  if (e.code === 'Space' && !e.repeat && (riding === 'coaster' || riding === 'haunted' || riding === 'shooting')) {
     actionPress();
   }
 });
@@ -1907,7 +2115,7 @@ const PITCH_MAX = 1.2;
 let pointerLocked = false;
 
 canvas.addEventListener('click', () => {
-  if (riding === 'coaster' || riding === 'haunted') return;
+  if (riding === 'coaster' || riding === 'haunted' || riding === 'shooting') return;
   if (!pointerLocked && canvas.requestPointerLock) {
     const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
     if (res && typeof res.catch === 'function') res.catch(() => {});
@@ -1927,6 +2135,11 @@ let camTouchId = -1;
 let lastTouchX = 0;
 let lastTouchY = 0;
 canvas.addEventListener('pointerdown', (e) => {
+  if (riding === 'shooting') {
+    aimAtClient(e.clientX, e.clientY);
+    shootAt(aimNdc.x, aimNdc.y);
+    return;
+  }
   if (riding === 'coaster' || riding === 'haunted') {
     actionPress();
     return;
@@ -1939,6 +2152,10 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (riding === 'shooting') {
+    aimAtClient(e.clientX, e.clientY);
+    return;
+  }
   if (e.pointerId !== camTouchId) return;
   const dx = e.clientX - lastTouchX;
   const dy = e.clientY - lastTouchY;
@@ -1999,9 +2216,10 @@ const _netQuat = new THREE.Quaternion();
 const _netEuler = new THREE.Euler();
 
 // Где показывать игрока, пока он на горках или в комнате страха (там вид от первого лица)
-const RIDE_STATIONS: Record<'coaster' | 'haunted', { x: number; z: number; ry: number }> = {
+const RIDE_STATIONS: Record<'coaster' | 'haunted' | 'shooting', { x: number; z: number; ry: number }> = {
   coaster: { x: 21.5, z: -6.2, ry: Math.atan2(26 - 21.5, -5.5 + 6.2) },
   haunted: { x: -20.5, z: 26.2, ry: Math.atan2(-24 + 20.5, 25.5 - 26.2) },
+  shooting: { x: 22.2, z: 16, ry: Math.PI / 2 },
 };
 
 function ensureMultiplayer() {
@@ -2054,7 +2272,7 @@ function updateOnline(dt: number, now: number) {
   let z: number;
   let ry: number;
   let anim: string;
-  if (riding === 'coaster' || riding === 'haunted') {
+  if (riding === 'coaster' || riding === 'haunted' || riding === 'shooting') {
     const st = RIDE_STATIONS[riding];
     x = st.x;
     y = 0;
@@ -2148,7 +2366,7 @@ function animate() {
 
   updateOnline(dt, performance.now());
 
-  if (riding === 'coaster' || riding === 'haunted') {
+  if (riding === 'coaster' || riding === 'haunted' || riding === 'shooting') {
     // Камеру ставит сам аттракцион (вид от первого лица)
   } else if (snapCamera) {
     placeThirdPersonCamera(true);

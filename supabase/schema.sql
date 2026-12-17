@@ -61,6 +61,12 @@ insert into public.attractions (id, name, price, is_open, max_reward, max_score,
   ('haunted', 'Комната страха', 25, true, 50, 0, 5)
 on conflict (id) do nothing;
 
+-- Тир появляется после покупки директором: награда за попадания (этап 8).
+-- Если Тир уже купили раньше (без награды), эта строка включит награду.
+update public.attractions
+   set max_reward = 40, max_score = 10, max_caught = 0
+ where id = 'shooting' and max_reward = 0 and max_score = 0 and max_caught = 0;
+
 -- ============================================================
 -- 2. Доступ к таблицам (RLS)
 -- Клиент читает только нужное. Менять монеты и поездки может
@@ -447,7 +453,15 @@ begin
   end if;
   update public.park set cash = cash - p_cost, updated_at = now() where id = 1;
   insert into public.attractions (id, name, price, is_open, max_reward, max_score, max_caught)
-  values (p_id, left(trim(p_name), 40), p_price, true, 0, 0, 0)
+  values (
+    p_id,
+    left(trim(p_name), 40),
+    p_price,
+    true,
+    case when p_id = 'shooting' then 40 else 0 end,
+    case when p_id = 'shooting' then 10 else 0 end,
+    0
+  )
   returning * into v_row;
   return jsonb_build_object('cash', v_cash - p_cost, 'attraction', to_jsonb(v_row));
 end;
